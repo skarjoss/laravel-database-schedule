@@ -6,9 +6,10 @@ use Cron\CronExpression;
 use RobersonFaria\DatabaseSchedule\Console\Commands\PhpUnitTestJobCommand;
 use RobersonFaria\DatabaseSchedule\View\Helpers;
 use Illuminate\Foundation\AliasLoader;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Validator;
+use PDOException;
 use RobersonFaria\DatabaseSchedule\Observer\ScheduleObserver;
 use Illuminate\Console\Scheduling\Schedule as BaseSchedule;
 use RobersonFaria\DatabaseSchedule\Console\Commands\TestJobCommand;
@@ -64,11 +65,28 @@ class DatabaseSchedulingServiceProvider extends DatabaseScheduleApplicationServi
         }
 
         $this->app->resolving(BaseSchedule::class, function ($schedule) {
-            if (!Schema::hasTable('migrations')) {
-                return $schedule;
+            $model = $this->app->make(config('database-schedule.model'));
+
+            try {
+                $connection = $model->getConnection();
+
+                // Fail fast when the database server is unreachable, so a connection
+                // outage does not abort the whole application bootstrapping.
+                $connection->getPdo();
+            } catch (PDOException $e) {
+                Log::warning('Database schedules were not registered: ' . $e->getMessage(), [
+                    'connection' => $model->getConnectionName() ?: config('database.default'),
+                ]);
+
+                return;
             }
-            $schedule = app(Schedule::class, ['schedule' => $schedule]);
-            return $schedule->execute();
+
+            // Schema and query errors are not swallowed: they must still be visible.
+            if (!$connection->getSchemaBuilder()->hasTable($model->getTable())) {
+                return;
+            }
+
+            app(Schedule::class, ['schedule' => $schedule])->execute();
         });
 
         $this->commands([

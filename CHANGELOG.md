@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](http://keepachangelog.com/)
 and this project adheres to [Semantic Versioning](http://semver.org/).
 
+## [1.5.1] - 2026-12-09
+
+### Fixed
+
+- Resolving the scheduler no longer prevents the application from bootstrapping when the database is unreachable; the database schedules are skipped and a warning is logged instead of letting the connection exception abort the container resolution.
+- The schedules are now checked against the connection and table of the configured `database-schedule.model`, instead of the `migrations` table on the default connection, so custom models are supported and a missing package table is handled gracefully. Schema and query errors keep propagating.
+
 ## [1.5.0] - 2026-11-26
 
 ### Added
